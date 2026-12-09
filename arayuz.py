@@ -2,6 +2,7 @@
 Akıllı Buzdolabı - Web arayüzü
 ==============================
 1. YOLO + 2. tazelik + 3. raf ömrü sistemini tarayıcıda kullanmak için.
+4. Saklama koşulları önerileri + buzdolabındaki ürünlerle yemek önerileri sayfası.
 
 Aynı klasörde olması gerekenler:
     best_v7.pt, tazelik_efficientnet_b0.onnx, birlestir_hepsi.py, raf_omru.py
@@ -40,8 +41,183 @@ TAZELIK_TR = {'taze': 'Taze', 'orta': 'Orta taze', 'curuk': 'Çürük görünüy
 ASCII = str.maketrans('çğıöşüÇĞİÖŞÜ', 'cgiosuCGIOSU')
 RENK_BGR = {'taze': (85, 122, 61), 'orta': (73, 185, 233), 'curuk': (45, 65, 200), None: (50, 58, 30)}
 
+# ---------------------------------------------------------------------------
+# Saklama koşulları:  sınıf -> (nerede saklanır, yaklaşık süre, ipucu)
+# Süreler genel bilgidir; ürünün tazeliğine ve alındığı yere göre değişir.
+# ---------------------------------------------------------------------------
+SAKLAMA = {
+    'apple':        ('Buzdolabı - sebzelik', '4-6 hafta',
+                     'Etilen gazı yayar ve yanındaki ürünleri çabuk olgunlaştırır. Muz, salatalık ve yeşilliklerden ayrı tut.'),
+    'banana':       ('Oda sıcaklığı', '3-7 gün',
+                     'Olgunlaşana kadar oda sıcaklığında tut. Buzdolabında kabuğu kararır ama içi yenebilir. Sapını streçle sararsan daha geç olgunlaşır.'),
+    'blue berry':   ('Buzdolabı - sebzelik', '5-10 gün',
+                     'Yıkamadan, hava alan kapaklı bir kapta sakla. Yemeden hemen önce yıka. Uzun süre için dondurulabilir.'),
+    'bread':        ('Oda sıcaklığı', '2-3 gün',
+                     'Bez veya kağıt torbada, serin ve kuru yerde tut. Daha uzun süre için dilimleyip dondur. Buzdolabı ekmeği çabuk bayatlatır.'),
+    'brinjal':      ('Buzdolabı - sebzelik', '5-7 gün',
+                     'Soğuğa hassastır, çok soğuk raflarda kararabilir. Sebzelikte, kağıt torbada sakla.'),
+    'butter':       ('Buzdolabı - orta raf', '1-2 ay',
+                     'Kapalı kutusunda, kokulu yiyeceklerden uzak sakla. Kapak raflarına koyma. Dondurucuda 6 aya kadar dayanır.'),
+    'cabbage':      ('Buzdolabı - sebzelik', '1-2 hafta',
+                     'Bütün halde, dış yapraklarıyla sakla. Kesildiyse ağzını streçle kapat.'),
+    'capsicum':     ('Buzdolabı - sebzelik', '1 hafta',
+                     'Yıkamadan, kuru şekilde sakla. Nem küf yapar. Kesilmiş biberi kapalı kapta tut ve 2-3 günde tüket.'),
+    'carrot':       ('Buzdolabı - sebzelik', '2-3 hafta',
+                     'Yeşil saplarını kes, çünkü nemi çeker. Nemli kağıt havluya sarıp kapalı kapta tutarsan sert kalır.'),
+    'cheese':       ('Buzdolabı - orta raf', '1-4 hafta',
+                     'Beyaz peyniri kendi salamurasında sakla. Kaşar gibi peynirleri peynir kağıdına veya kapalı kaba koy.'),
+    'chicken':      ('Buzdolabı - en alt raf', '1-2 gün (çiğ)',
+                     'Kapalı kapta ve en alt rafta sakla ki suyu diğer yiyeceklerin üstüne damlamasın. Hemen pişirmeyeceksen dondur (9 aya kadar).'),
+    'chocolate':    ('Oda sıcaklığı', '6-12 ay',
+                     'Serin (15-20°C), kuru ve ışıksız yerde tut. Buzdolabında nem çeker ve yüzeyi beyazlaşabilir.'),
+    'corn':         ('Buzdolabı - sebzelik', '1-3 gün',
+                     'Kabuğuyla sakla, şekeri hızla nişastaya dönüşür, mümkün olduğunca çabuk tüket. Haşlayıp dondurabilirsin.'),
+    'cucumber':     ('Buzdolabı - sebzelik', '1 hafta',
+                     'Soğuğa hassastır, en soğuk bölgelerden uzak tut. Domates ve muz gibi etilen yayanlardan ayır.'),
+    'egg':          ('Buzdolabı - orta raf', '3-4 hafta',
+                     'Kapak rafında değil, iç raflarda ve kendi kutusunda sakla. Kapak sıcaklık değişimine açıktır.'),
+    'flour':        ('Kiler / dolap', '6-12 ay',
+                     'Kapalı kapta, serin ve kuru yerde sakla. Nem ve böcek için kapağı sıkı kapat.'),
+    'fresh cream':  ('Buzdolabı - orta raf', 'Açılınca 3-4 gün',
+                     'Açıldıktan sonra kapağını sıkıca kapat ve kokulu yiyeceklerden uzak tut. Etiketteki son kullanma tarihine dikkat et.'),
+    'lemon':        ('Buzdolabı - sebzelik', '3-4 hafta',
+                     'Kapalı poşette sebzelikte sakla. Oda sıcaklığında 1 hafta kadar dayanır.'),
+    'meat':         ('Buzdolabı - en alt raf', '1-2 gün (kıyma), 3-5 gün (bütün)',
+                     'Kapalı kapta ve en alt rafta sakla. Hemen pişirmeyeceksen porsiyonlayıp dondur. Çözdürdüğünü tekrar dondurma.'),
+    'milk':         ('Buzdolabı - iç raf', 'Açılınca 3-4 gün',
+                     'Kapak rafında değil, arka ve iç raflarda sakla. Kapağı sıkı kapat.'),
+    'mushroom':     ('Buzdolabı - orta raf', '3-5 gün',
+                     'Yıkamadan, kağıt torbada sakla. Plastik poşet nem tutup çabuk bozar. Yemeden hemen önce temizle.'),
+    'potato':       ('Kiler / serin, karanlık yer', '2-5 hafta',
+                     'Buzdolabına koyma, nişasta şekere dönüşür ve tadı bozulur. Işıktan uzak tut ki yeşillenmesin. Soğanla yan yana saklama.'),
+    'shrimp':       ('Buzdolabı - en alt raf', '1 gün (taze)',
+                     'Çok çabuk bozulur. Buz üzerinde veya en soğuk rafta sakla, hemen pişirmeyeceksen dondur.'),
+    'stawberry':    ('Buzdolabı - sebzelik', '2-3 gün',
+                     'Yıkamadan, kapaklı bir kapta ve üst üste yığmadan sakla. Ezik olanları ayır, diğerlerine küf bulaştırır.'),
+    'sweet potato': ('Kiler / serin, karanlık yer', '2-3 hafta',
+                     'Buzdolabına koyma. Serin, kuru ve havadar bir yerde sakla.'),
+    'tomato':       ('Oda sıcaklığı, olgunlaşınca buzdolabı', '3-7 gün',
+                     'Olgunlaşana kadar dışarıda tut, tadı ve kıvamı korunur. Tam olgunlaşınca buzdolabına alıp birkaç gün içinde tüket.'),
+}
+
+GENEL_IPUCLARI = [
+    'Buzdolabı sıcaklığı 4°C veya altında olmalı. Dondurucu -18°C olmalı.',
+    'Çiğ et, tavuk ve deniz ürünleri her zaman en alt rafta, kapalı kapta durmalı.',
+    'Süt, yumurta ve peynir gibi ürünleri kapak raflarında değil iç raflarda sakla.',
+    'Buzdolabını fazla doldurma, hava dolaşımı serinliği eşit dağıtır.',
+    'Pişmiş yemekleri 2 saat içinde buzdolabına kaldır ve 3-4 günde tüket.',
+]
+
+# ---------------------------------------------------------------------------
+# Yemek önerileri. 'gerekli' malzemeler dolapta varsa tarif önerilir.
+# Tuz, yağ, baharat gibi temel kiler ürünlerinin evde olduğu varsayılır.
+# ---------------------------------------------------------------------------
+YEMEKLER = [
+    {'ad': 'Menemen', 'emoji': '🍳', 'sure': 15,
+     'gerekli': ['tomato', 'egg'], 'istege': ['capsicum', 'cheese'],
+     'adimlar': ['Biberi ve domatesi küçük doğrayıp yağda yumuşayana kadar pişir.',
+                 'Domatesler suyunu salıp çekince yumurtaları kır.',
+                 'Hafifçe karıştırarak yumurtalar kıvam alana kadar pişir.',
+                 'Tuz ve baharat ekleyip sıcak servis et.']},
+    {'ad': 'Mantarlı omlet', 'emoji': '🍄', 'sure': 15,
+     'gerekli': ['egg', 'mushroom'], 'istege': ['cheese', 'butter', 'capsicum'],
+     'adimlar': ['Mantarları dilimleyip tereyağı veya yağda suyunu çekene kadar kavur.',
+                 'Çırpılmış yumurtayı üzerine dök.',
+                 'Peynir eklersen yumurta tam pişmeden ortasına serp.',
+                 'Ortadan katlayıp sıcak servis et.']},
+    {'ad': 'Çoban salata', 'emoji': '🥗', 'sure': 10,
+     'gerekli': ['tomato', 'cucumber'], 'istege': ['capsicum', 'lemon'],
+     'adimlar': ['Domates, salatalık ve biberi küçük küpler halinde doğra.',
+                 'Tuz, zeytinyağı ve limon suyuyla karıştır.',
+                 'Servisten hemen önce karıştır ki suyunu salmasın.']},
+    {'ad': 'Fırında tavuk ve patates', 'emoji': '🍗', 'sure': 60,
+     'gerekli': ['chicken', 'potato'], 'istege': ['carrot', 'capsicum', 'tomato'],
+     'adimlar': ['Tavuğu baharat, yağ ve tuzla harmanla.',
+                 'Patates ve diğer sebzeleri iri doğrayıp tepsiye diz, tavukları üstüne yerleştir.',
+                 '200°C fırında yaklaşık 45-50 dakika, tavuk iyice pişene kadar pişir.',
+                 'Tavuğun iç kısmının pembe kalmadığından emin ol.']},
+    {'ad': 'Patlıcanlı kıymalı yemek', 'emoji': '🍆', 'sure': 45,
+     'gerekli': ['brinjal', 'meat'], 'istege': ['tomato', 'capsicum'],
+     'adimlar': ['Patlıcanları alacalı soyup tuzlu suda bekletip acısını al.',
+                 'Kıymayı soğan, domates ve biberle kavur.',
+                 'Patlıcanları kızartıp veya fırınlayıp kıymalı harçla doldur veya üstüne ser.',
+                 'Az suyla kısık ateşte veya fırında yumuşayana kadar pişir.']},
+    {'ad': 'Sebzeli tavuk sote', 'emoji': '🥘', 'sure': 25,
+     'gerekli': ['chicken', 'capsicum'], 'istege': ['mushroom', 'carrot', 'tomato'],
+     'adimlar': ['Tavuğu küçük küpler halinde doğrayıp yüksek ateşte mühürle.',
+                 'Biber, mantar ve havucu ekleyip birkaç dakika çevir.',
+                 'Tuz, baharat ve istersen domates ekleyip kapağı kapalı 10 dakika pişir.']},
+    {'ad': 'Muzlu süt', 'emoji': '🥤', 'sure': 5,
+     'gerekli': ['banana', 'milk'], 'istege': ['stawberry', 'blue berry', 'chocolate'],
+     'adimlar': ['Muzu dilimleyip süt ve varsa çilek veya yaban mersiniyle blendıra koy.',
+                 'Pürüzsüz olana kadar çek.',
+                 'Soğuk servis et.']},
+    {'ad': 'Meyve salatası', 'emoji': '🍓', 'sure': 10,
+     'gerekli': ['apple', 'banana'], 'istege': ['stawberry', 'blue berry', 'lemon'],
+     'adimlar': ['Meyveleri küçük parçalar halinde doğra.',
+                 'Elma ve muzun kararmaması için üzerine biraz limon suyu sık.',
+                 'Karıştırıp soğuk servis et.']},
+    {'ad': 'Peynirli tost', 'emoji': '🥪', 'sure': 10,
+     'gerekli': ['bread', 'cheese'], 'istege': ['tomato', 'butter'],
+     'adimlar': ['Ekmek dilimlerinin arasına peynir ve varsa domates dilimleri koy.',
+                 'Dışlarına çok az tereyağı sür.',
+                 'Tost makinesinde veya tavada iki tarafı da altın rengi olana kadar kızart.']},
+    {'ad': 'Tereyağlı mısır', 'emoji': '🌽', 'sure': 20,
+     'gerekli': ['corn', 'butter'], 'istege': ['lemon'],
+     'adimlar': ['Mısırı kaynar suda 15 dakika haşla.',
+                 'Süzüp üzerine tereyağı sür, tuz serp.',
+                 'İstersen limon sıkıp servis et.']},
+    {'ad': 'Havuçlu lahana salatası', 'emoji': '🥬', 'sure': 10,
+     'gerekli': ['cabbage', 'carrot'], 'istege': ['lemon'],
+     'adimlar': ['Lahanayı ince ince doğra, havucu rendele.',
+                 'Tuzla hafifçe ovup yumuşat.',
+                 'Zeytinyağı ve limon suyuyla karıştır.']},
+    {'ad': 'Patates püresi', 'emoji': '🥔', 'sure': 30,
+     'gerekli': ['potato', 'milk'], 'istege': ['butter', 'cheese'],
+     'adimlar': ['Patatesleri soyup haşla ve ezerek pürüzsüz hale getir.',
+                 'Ilık süt ve tereyağını azar azar ekleyip karıştır.',
+                 'Tuz ekle, istersen üstüne peynir rendele.']},
+    {'ad': 'Fırında tatlı patates', 'emoji': '🍠', 'sure': 45,
+     'gerekli': ['sweet potato'], 'istege': ['butter', 'cheese'],
+     'adimlar': ['Tatlı patatesleri yıka ve çatalla delikler aç.',
+                 '200°C fırında yaklaşık 40 dakika, yumuşayana kadar pişir.',
+                 'Ortadan açıp tereyağı ekleyerek servis et.']},
+    {'ad': 'Limonlu karides sote', 'emoji': '🦐', 'sure': 15,
+     'gerekli': ['shrimp'], 'istege': ['butter', 'lemon', 'capsicum'],
+     'adimlar': ['Karidesleri temizleyip kurula.',
+                 'Tereyağında 2-3 dakika, pembeleşene kadar kavur. Fazla pişirme.',
+                 'Limon suyu ve baharat ekleyip hemen servis et.']},
+    {'ad': 'Krep', 'emoji': '🥞', 'sure': 25,
+     'gerekli': ['flour', 'egg', 'milk'], 'istege': ['chocolate', 'banana', 'butter'],
+     'adimlar': ['Un, yumurta ve sütü topaksız bir hamur olana kadar çırp.',
+                 'Yağlanmış tavada ince ince döküp iki yüzünü pişir.',
+                 'İçine çikolata veya muz koyup katlayarak servis et.']},
+    {'ad': 'Kremalı mantar çorbası', 'emoji': '🍲', 'sure': 30,
+     'gerekli': ['mushroom', 'fresh cream'], 'istege': ['flour', 'butter', 'milk'],
+     'adimlar': ['Mantarları tereyağında kavur, varsa bir kaşık un ekleyip hafifçe kavur.',
+                 'Sıcak su veya süt ekleyip 10-15 dakika kaynat.',
+                 'Blenderdan geçir, kremayı ekleyip bir taşım kaynatıp servis et.']},
+    {'ad': 'Elmalı kek', 'emoji': '🍰', 'sure': 55,
+     'gerekli': ['apple', 'flour', 'egg'], 'istege': ['butter', 'milk'],
+     'adimlar': ['Yumurta ve şekeri köpürene kadar çırp, yağ ve sütü ekle.',
+                 'Unu ve kabartma tozunu ekleyip karıştır, rendelenmiş veya küp elmayı kat.',
+                 '175°C fırında yaklaşık 40 dakika pişir.']},
+    {'ad': 'Izgara et ve salata', 'emoji': '🥩', 'sure': 25,
+     'gerekli': ['meat', 'tomato', 'cucumber'], 'istege': ['capsicum', 'lemon'],
+     'adimlar': ['Eti tuz ve baharatla tatlandırıp çok sıcak tavada veya ızgarada her iki yüzünü pişir.',
+                 'Pişince 5 dakika dinlendir.',
+                 'Domates ve salatalıktan hazırladığın salatayla servis et.']},
+    {'ad': 'Peynirli sebzeli yumurta', 'emoji': '🍳', 'sure': 15,
+     'gerekli': ['egg', 'cheese'], 'istege': ['capsicum', 'tomato', 'mushroom'],
+     'adimlar': ['Sebzeleri doğrayıp tavada yumuşat.',
+                 'Yumurtaları üzerine kır, peyniri ekle.',
+                 'Kapağı kapalı kısık ateşte pişir.']},
+]
+
 app = Flask(__name__)
 sistem = Sistem(os.path.join(KLASOR, 'buzdolabi.db'))
+sistem.db.execute("DELETE FROM envanter")   # sunucu her açıldığında dolap boş başlasın
+sistem.db.commit()
 zaman_farki = {'gun': 0}          # sunum için "zamanı ileri sar"
 
 
@@ -84,6 +260,7 @@ def envanter_json():
             'tazelik': TAZELIK_TR.get(s['tazelik']) if s['tazelik'] else None,
             'tazelik_kod': s['tazelik'],
             'giris': datetime.fromisoformat(s['giris_zamani']).strftime('%d.%m %H:%M'),
+            'sinif': s['urun'],
         })
     urunler.sort(key=lambda u: u['kalan'])
     return {'simdi': an.strftime('%d.%m.%Y %H:%M'), 'gun_farki': zaman_farki['gun'], 'urunler': urunler}
@@ -96,6 +273,8 @@ def anasayfa():
 
 @app.get('/api/durum')
 def durum():
+    sistem.db.execute("DELETE FROM envanter")   # sayfa her açıldığında/yenilendiğinde dolap boş başlasın
+    sistem.db.commit()
     ornekler = sorted(os.path.basename(p) for p in glob.glob(os.path.join(ORNEKLER, 'DSC_57*.jpg')))[:6]
     return jsonify({**envanter_json(), 'ornekler': ornekler})
 
@@ -116,8 +295,13 @@ def tara():
     if cv2.imread(yol) is None:
         return jsonify({'hata': 'Bu dosya okunamadı. JPG veya PNG bir fotoğraf seçin.'}), 400
 
+    # Yeni fotoğraf = yeni dolap: önceki taramalardan kalan ürünleri otomatik sil
+    sistem.db.execute("DELETE FROM envanter")
+    sistem.db.commit()
+    print('[tara] Önceki liste temizlendi, yeni fotoğraf taranıyor:', os.path.basename(yol))
+
     tespitler = sistem.tara(yol, simdi())
-    ozet = [{'ad': TR.get(t['sinif'], (t['sinif'], ''))[0], 'emoji': TR.get(t['sinif'], ('', '🥫'))[1],
+    ozet =[{'ad': TR.get(t['sinif'], (t['sinif'], ''))[0], 'emoji': TR.get(t['sinif'], ('', '🥫'))[1],
              'tazelik': TAZELIK_TR.get(t['tazelik']) if t['tazelik'] else None,
              'tazelik_kod': t['tazelik']} for t in tespitler]
     return jsonify({'gorsel': isaretli_gorsel(yol, tespitler), 'tespitler': ozet, **envanter_json()})
@@ -139,6 +323,64 @@ def bosalt():
     sistem.db.commit()
     zaman_farki['gun'] = 0
     return jsonify(envanter_json())
+
+
+@app.get('/api/oneriler')
+def oneriler():
+    """Saklama koşulları rehberi + dolaptaki ürünlerle yapılabilecek yemekler."""
+    veri = envanter_json()
+
+    mevcut = {}          # sınıf -> en az kalan gün (dolapta olan her ürün)
+    kullanilabilir = {}  # sınıf -> en az kalan gün (yemekte kullanılabilecekler)
+    atilacak = []        # çürük görünen veya süresi dolanlar
+    for u in veri['urunler']:
+        s = u['sinif']
+        mevcut[s] = min(mevcut.get(s, 1e9), u['kalan'])
+        if u['tazelik_kod'] == 'curuk' or u['kalan'] <= 0:
+            if u['ad'] not in atilacak:
+                atilacak.append(u['ad'])
+            continue
+        kullanilabilir[s] = min(kullanilabilir.get(s, 1e9), u['kalan'])
+
+    # --- saklama rehberi ---
+    rehber = []
+    for sinif, (yer, sure, ipucu) in SAKLAMA.items():
+        ad, emoji = TR.get(sinif, (sinif, '🥫'))
+        icerde = sinif in mevcut
+        rehber.append({
+            'sinif': sinif, 'ad': ad, 'emoji': emoji, 'yer': yer, 'sure': sure, 'ipucu': ipucu,
+            'icerde': icerde,
+            'kalan': round(mevcut[sinif], 1) if icerde else None,
+            'atilmali': icerde and sinif not in kullanilabilir,
+        })
+    rehber.sort(key=lambda r: (not r['icerde'], r['kalan'] if r['kalan'] is not None else 0, r['ad']))
+
+    # --- yemek önerileri ---
+    yemekler = []
+    for y in YEMEKLER:
+        eksik = [m for m in y['gerekli'] if m not in kullanilabilir]
+        if len(eksik) > 1 or len(eksik) >= len(y['gerekli']):
+            continue
+        kullanilan = [m for m in y['gerekli'] + y['istege'] if m in kullanilabilir]
+        acil = [TR[m][0] for m in kullanilan if kullanilabilir[m] <= 3]
+        en_az = min((kullanilabilir[m] for m in kullanilan), default=99)
+        yemekler.append({
+            'ad': y['ad'], 'emoji': y['emoji'], 'sure': y['sure'],
+            'hazir': not eksik,
+            'eksik': [TR[m][0] for m in eksik],
+            'var': [TR[m][0] for m in y['gerekli'] if m in kullanilabilir],
+            'istege_var': [TR[m][0] for m in y['istege'] if m in kullanilabilir],
+            'istege_yok': [TR[m][0] for m in y['istege'] if m not in kullanilabilir],
+            'adimlar': y['adimlar'],
+            'acil': acil,
+            '_sira': (len(eksik), -len(acil), en_az, -len(kullanilan)),
+        })
+    yemekler.sort(key=lambda y: y['_sira'])
+    for y in yemekler:
+        del y['_sira']
+
+    return jsonify({'rehber': rehber, 'yemekler': yemekler, 'genel': GENEL_IPUCLARI,
+                    'atilacak': atilacak, 'urun_sayisi': len(veri['urunler'])})
 
 
 SAYFA = r"""<!DOCTYPE html>
@@ -165,6 +407,7 @@ SAYFA = r"""<!DOCTYPE html>
     --govde:'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   }
   *{box-sizing:border-box}
+  [hidden]{display:none !important}
   body{margin:0;background:var(--emaye);color:var(--murekkep);font-family:var(--govde);font-size:16px;line-height:1.5}
   button,input{font:inherit;color:inherit}
   :focus-visible{outline:3px solid var(--murekkep);outline-offset:2px}
@@ -183,6 +426,13 @@ SAYFA = r"""<!DOCTYPE html>
   .dugme:disabled{opacity:.45;cursor:not-allowed}
   .sessiz{border-color:transparent;color:var(--soluk);text-decoration:underline;padding:8px 6px}
   .sessiz:hover{background:transparent;color:var(--domates)}
+
+  /* Sayfa sekmeleri */
+  .sekmeler{display:flex;gap:8px;flex-wrap:wrap;padding:0 clamp(16px,4vw,48px) 20px}
+  .sekme{border:1.5px solid var(--murekkep);background:transparent;border-radius:999px;padding:8px 18px;cursor:pointer;font-weight:500}
+  .sekme:hover{background:#EEF5F1}
+  .sekme.aktif{background:var(--murekkep);color:var(--kapi)}
+  .sekme:disabled{opacity:.45;cursor:not-allowed}
 
   main{display:grid;grid-template-columns:minmax(300px,5fr) 7fr;gap:24px;padding:0 clamp(16px,4vw,48px) 48px}
   @media (max-width:900px){main{grid-template-columns:1fr}}
@@ -254,6 +504,48 @@ SAYFA = r"""<!DOCTYPE html>
   .bos .buyuk{font-size:3rem;margin-bottom:8px}
   .not{margin:20px 0 0;font-size:.85rem;color:var(--soluk)}
 
+  /* Saklama ve yemek sayfası */
+  main.oneri{grid-template-columns:minmax(300px,1fr) minmax(300px,1fr);align-items:start}
+  @media (max-width:900px){main.oneri{grid-template-columns:1fr}}
+  .uyari-kutu{background:#FBF2F0;border:1px solid #E9B3A8;border-radius:12px;padding:10px 14px;margin:0 0 16px;font-size:.9rem;color:var(--domates)}
+  .yemek-liste,.saklama-liste{display:grid;gap:12px}
+  .yemek{background:#fff;border:1px solid var(--cam);border-radius:16px;padding:14px 16px}
+  .yemek.hazir{border-color:#A8C7B2}
+  .yemek-ust{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .yemek-ust .emoji{font-size:2rem;line-height:1}
+  .yemek-ust .baslik-blok{flex:1;min-width:140px}
+  .yemek-ust h3{font-family:var(--baslik);font-weight:400;font-size:1.2rem;margin:0;line-height:1.2}
+  .yemek-ust .meta{font-size:.85rem;color:var(--soluk)}
+  .rozet{border-radius:999px;padding:3px 12px;font-size:.8rem;font-weight:600;white-space:nowrap}
+  .rozet.yesil{background:#E3F0E8;color:var(--feslegen);border:1px solid #A8C7B2}
+  .rozet.sari{background:#FBF3DC;color:#8A6410;border:1px solid #DDC690}
+  .acil{margin:10px 0 0;font-size:.88rem;color:var(--domates);font-weight:500}
+  .malz{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0;padding:0;list-style:none}
+  .malz li{border-radius:8px;padding:2px 9px;font-size:.85rem;border:1px solid var(--cam);background:#F4F8F6}
+  .malz li.var{border-color:#A8C7B2;background:#E9F3ED}
+  .malz li.yok{border-color:#DDC690;background:#FBF3DC}
+  .malz li.istege{color:var(--soluk);border-style:dashed}
+  .yemek details,.saklama details,.rehber-tum{margin-top:10px}
+  .yemek summary,.rehber-tum > summary{cursor:pointer;font-weight:600;font-size:.9rem}
+  .yemek ol{margin:8px 0 0;padding-left:22px;font-size:.92rem}
+  .yemek ol li{margin-bottom:4px}
+  .saklama{background:#fff;border:1px solid var(--cam);border-radius:14px;padding:12px 14px}
+  .saklama.atilmali{border-color:#E9B3A8;background:#FBF2F0}
+  .saklama-ust{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .saklama-ust .emoji{font-size:1.7rem;line-height:1}
+  .saklama-ust .ad{font-weight:600;flex:1;min-width:100px}
+  .yer{font-size:.78rem;font-weight:600;background:#E3EEE9;border:1px solid var(--cam);border-radius:999px;padding:2px 10px}
+  .saklama .sure{margin:8px 0 0;font-size:.88rem}
+  .saklama .sure b{font-weight:600}
+  .saklama .ipucu{margin:4px 0 0;font-size:.88rem;color:var(--soluk)}
+  .saklama .dolapta{margin:6px 0 0;font-size:.82rem;font-weight:500;color:var(--feslegen)}
+  .saklama.atilmali .dolapta{color:var(--domates)}
+  .saklama .dolapta b{font-family:var(--baslik);font-weight:400}
+  .genel{margin:0 0 16px;padding:12px 16px 12px 32px;background:#EEF4F1;border-radius:12px;font-size:.9rem}
+  .genel li{margin-bottom:4px}
+  .genel li:last-child{margin-bottom:0}
+  .bolum-baslik{font-family:var(--govde);font-weight:600;font-size:1rem;margin:16px 0 8px}
+
   @media (prefers-reduced-motion:no-preference){
     .yeni{animation:gir .5s ease-out}
     @keyframes gir{from{transform:translateY(-6px);opacity:0}to{transform:none;opacity:1}}
@@ -270,10 +562,15 @@ SAYFA = r"""<!DOCTYPE html>
   </div>
 </header>
 
-<main>
+<nav class="sekmeler" aria-label="Sayfalar">
+  <button type="button" class="sekme aktif" data-sayfa="buzdolabi" aria-current="page">Buzdolabım</button>
+  <button type="button" class="sekme" data-sayfa="oneri" aria-current="false">Saklama ve yemek önerileri</button>
+</nav>
+
+<main id="sayfa-buzdolabi">
   <section class="kapak" aria-labelledby="tara-baslik">
     <h2 id="tara-baslik">Buzdolabını tara</h2>
-    <p class="alt">Buzdolabının içini çeken bir fotoğraf yükle. Ürünler bulunur, domates, muz, salatalık ve patlıcanın tazeliği kontrol edilir.</p>
+    <p class="alt">Buzdolabının içini çeken bir fotoğraf yükle. Ürünler bulunur ve tazeliği kontrol edilir.</p>
 
     <label class="birak" id="birak">
       <p>Fotoğrafı buraya sürükle</p>
@@ -299,6 +596,32 @@ SAYFA = r"""<!DOCTYPE html>
     <p class="not">Kalan günler, ürünün buzdolabına girdiği andan itibaren yaklaşık saklama sürelerine göre hesaplanır.
       Tazelik tahmini deneme aşamasındadır, buzdolabı ışığında yanılabilir.
       <button class="dugme sessiz" id="bosalt">Listeyi temizle</button></p>
+  </section>
+</main>
+
+<main class="oneri" id="sayfa-oneri" hidden>
+  <section class="kapak" aria-labelledby="yemek-baslik">
+    <div class="ust">
+      <h2 id="yemek-baslik">Bununla ne pişirsem?</h2>
+      <span class="sayac" id="yemek-sayac"></span>
+    </div>
+    <p class="alt">Buzdolabındaki ürünlerle yapabileceğin yemekler. Tüketilmesi yaklaşan ürünleri kullananlar önce gelir.</p>
+    <div id="atilacak-uyari"></div>
+    <div class="yemek-liste" id="yemekler" aria-live="polite"></div>
+    <p class="not">Tuz, yağ, baharat ve su gibi temel malzemelerin evde olduğu varsayılır. Tarifler kısa özetlerdir, pişirme sürelerini kendi fırının ve ocağına göre ayarla.</p>
+  </section>
+
+  <section class="kapak" aria-labelledby="saklama-baslik">
+    <h2 id="saklama-baslik">Nasıl saklamalı?</h2>
+    <p class="alt">Ürünlerin ömrünü uzatmak için saklama koşulları ve ipuçları.</p>
+    <ul class="genel" id="genel-ipuclari"></ul>
+    <h3 class="bolum-baslik" id="icerde-baslik" hidden>Şu an dolabında olanlar</h3>
+    <div class="saklama-liste" id="saklama-icerde"></div>
+    <details class="rehber-tum" id="rehber-tum">
+      <summary id="rehber-ozet">Tüm ürünler için rehber</summary>
+      <div class="saklama-liste" id="saklama-diger" style="margin-top:12px"></div>
+    </details>
+    <p class="not">Süreler yaklaşık değerlerdir. Ürünün üzerindeki son kullanma tarihi ve saklama koşulları her zaman önceliklidir. Kokusu, görüntüsü veya dokusu şüpheli yiyecekleri tüketme.</p>
   </section>
 </main>
 
@@ -392,13 +715,99 @@ birak.addEventListener('drop', e => {
   const f = new FormData(); f.append('foto', d); tara(f);
 });
 
-$('#ileri').addEventListener('click', async () => ciz(await istek('/api/zaman', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({gun:1})})));
-$('#bugun').addEventListener('click', async () => ciz(await istek('/api/zaman', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({sifirla:true})})));
+$('#ileri').addEventListener('click', async () => {
+  ciz(await istek('/api/zaman', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({gun:1})}));
+  if (!$('#sayfa-oneri').hidden) oneriYukle();
+});
+$('#bugun').addEventListener('click', async () => {
+  ciz(await istek('/api/zaman', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({sifirla:true})}));
+  if (!$('#sayfa-oneri').hidden) oneriYukle();
+});
 $('#bosalt').addEventListener('click', async () => {
   if (!confirm('Buzdolabı listesi tamamen silinsin mi?')) return;
   $('#sonuc').innerHTML = ''; $('#durum').textContent = '';
   ciz(await istek('/api/bosalt', {method:'POST'}));
 });
+
+/* ---------- Saklama ve yemek önerileri sayfası ---------- */
+function sayfaAc(ad){
+  $('#sayfa-buzdolabi').hidden = ad !== 'buzdolabi';
+  $('#sayfa-oneri').hidden = ad !== 'oneri';
+  document.querySelectorAll('.sekme').forEach(b => {
+    const aktif = b.dataset.sayfa === ad;
+    b.classList.toggle('aktif', aktif);
+    b.setAttribute('aria-current', aktif ? 'page' : 'false');
+  });
+  if (ad === 'oneri') oneriYukle();
+}
+document.querySelectorAll('.sekme').forEach(b => b.addEventListener('click', () => sayfaAc(b.dataset.sayfa)));
+
+function yemekHtml(y){
+  const malz = [
+    ...y.var.map(m => `<li class="var">✓ ${m}</li>`),
+    ...y.eksik.map(m => `<li class="yok">✕ ${m} (eksik)</li>`),
+    ...y.istege_var.map(m => `<li class="var istege">✓ ${m} (isteğe bağlı)</li>`),
+    ...y.istege_yok.map(m => `<li class="istege">${m} (isteğe bağlı)</li>`),
+  ].join('');
+  return `<article class="yemek ${y.hazir ? 'hazir' : ''}">
+    <div class="yemek-ust">
+      <span class="emoji" aria-hidden="true">${y.emoji}</span>
+      <div class="baslik-blok"><h3>${y.ad}</h3><span class="meta">Yaklaşık ${y.sure} dakika</span></div>
+      <span class="rozet ${y.hazir ? 'yesil' : 'sari'}">${y.hazir ? 'Hemen yapılabilir' : '1 malzeme eksik'}</span>
+    </div>
+    ${y.acil.length ? `<p class="acil">Tüketilmesi yaklaşanları kullanır: ${y.acil.join(', ')}</p>` : ''}
+    <ul class="malz">${malz}</ul>
+    <details><summary>Yapılışı</summary><ol>${y.adimlar.map(a => `<li>${a}</li>`).join('')}</ol></details>
+  </article>`;
+}
+
+function saklamaHtml(r){
+  const dolapta = r.icerde
+    ? `<p class="dolapta">${r.atilmali ? 'Dolabında var ama süresi dolmuş veya çürük görünüyor, tüketme.' : 'Dolabında: ' + gunYazi(r.kalan) + ' kaldı'}</p>`
+    : '';
+  return `<article class="saklama ${r.atilmali ? 'atilmali' : ''}">
+    <div class="saklama-ust">
+      <span class="emoji" aria-hidden="true">${r.emoji}</span>
+      <span class="ad">${r.ad}</span>
+      <span class="yer">${r.yer}</span>
+    </div>
+    <p class="sure">Dayanma süresi: <b>${r.sure}</b></p>
+    <p class="ipucu">${r.ipucu}</p>
+    ${dolapta}
+  </article>`;
+}
+
+function oneriCiz(v){
+  $('#atilacak-uyari').innerHTML = v.atilacak.length
+    ? `<p class="uyari-kutu">Çürük görünen veya süresi dolan ürünler yemek önerilerine dahil edilmedi: ${v.atilacak.join(', ')}.</p>` : '';
+
+  if (!v.urun_sayisi){
+    $('#yemekler').innerHTML = '<div class="bos"><div class="buyuk">🍽️</div>Henüz dolapta ürün yok. Önce Buzdolabım sayfasından bir fotoğraf tarayınca öneriler burada çıkar.</div>';
+    $('#yemek-sayac').textContent = '';
+  } else if (!v.yemekler.length){
+    $('#yemekler').innerHTML = '<div class="bos"><div class="buyuk">🤔</div>Dolaptaki ürünlerle eşleşen bir tarif bulunamadı. Yeni ürünler eklenince tekrar dene.</div>';
+    $('#yemek-sayac').textContent = '';
+  } else {
+    $('#yemekler').innerHTML = v.yemekler.map(yemekHtml).join('');
+    const hazir = v.yemekler.filter(y => y.hazir).length;
+    $('#yemek-sayac').textContent = hazir + ' hazır, ' + (v.yemekler.length - hazir) + ' bir malzeme eksik';
+  }
+
+  $('#genel-ipuclari').innerHTML = v.genel.map(g => `<li>${g}</li>`).join('');
+  const icerde = v.rehber.filter(r => r.icerde), diger = v.rehber.filter(r => !r.icerde);
+  $('#icerde-baslik').hidden = !icerde.length;
+  $('#saklama-icerde').innerHTML = icerde.map(saklamaHtml).join('');
+  $('#saklama-diger').innerHTML = diger.map(saklamaHtml).join('');
+  $('#rehber-ozet').textContent = icerde.length
+    ? 'Diğer ürünler için saklama rehberi (' + diger.length + ')'
+    : 'Tüm ürünler için saklama rehberi (' + diger.length + ')';
+  $('#rehber-tum').open = !icerde.length;
+}
+
+async function oneriYukle(){
+  try { oneriCiz(await istek('/api/oneriler')); }
+  catch(e){ $('#yemekler').innerHTML = `<p class="durum hata">${e.message}</p>`; }
+}
 
 (async () => {
   const v = await istek('/api/durum');
