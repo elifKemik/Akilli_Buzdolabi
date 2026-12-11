@@ -7,3 +7,5 @@ yuklenenler/
 sonuc/
 test_paket/
 *.zip
+otomatik_kareler/
+tazelik_v1_efficientnet_b0_.onnx

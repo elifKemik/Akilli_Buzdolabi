@@ -1,5 +1,5 @@
 """
-buzdolabi.db içindeki iki tabloyu ekrana yazdırır.
+buzdolabi.db içindeki tabloları ekrana yazdırır.
 Kullanım: python veritabani_goster.py
 """
 import sqlite3
@@ -22,3 +22,4 @@ yazdir('TABLO 2: envanter',
        """SELECT id, urun, giris_zamani, son_gorulme, tazelik,
                  durum_baslangic, gorulmeme_sayisi, aktif
           FROM envanter ORDER BY id""")
+yazdir('TABLO 3: olaylar', 'SELECT * FROM olaylar ORDER BY id')

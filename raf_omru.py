@@ -23,6 +23,13 @@ Aynı ürünü taramalar arasında eşleştirme
 Kamera sabit olduğu için: aynı sınıf + kutular üst üste biniyor (IoU >= ESLESME_IOU)
 ise aynı ürün sayılır. Eşleşmeyen yeni tespit = yeni ürün girişi.
 KAYIP_TARAMA kadar art arda görülmeyen ürün = buzdolabından çıkarıldı.
+
+Olaylar
+-------
+Her taramada olan değişiklikler 'olaylar' tablosuna saatiyle yazılır:
+  eklendi   : yeni ürün görüldü
+  cikarildi : ürün KAYIP_TARAMA kadar taramada görülmedi
+  tazelik   : tazelik durumu değişti (ör. taze -> orta)
 """
 
 import sqlite3
@@ -90,6 +97,15 @@ def veritabani_olustur(yol=DB_YOLU):
         gorulmeme_sayisi INTEGER DEFAULT 0,
         aktif            INTEGER DEFAULT 1 -- 1: buzdolabında, 0: çıkarıldı
     );
+
+    CREATE TABLE IF NOT EXISTS olaylar (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        zaman        TEXT NOT NULL,       -- olayın fark edildiği tarama zamanı
+        olay         TEXT NOT NULL,       -- 'eklendi' / 'cikarildi' / 'tazelik'
+        envanter_id  INTEGER,             -- envanter tablosundaki ürün
+        urun         TEXT NOT NULL,
+        aciklama     TEXT
+    );
     """)
     db.executemany("INSERT OR REPLACE INTO urun_raf_omru VALUES (?, ?, ?)", RAF_OMRU)
     db.commit()
@@ -106,6 +122,11 @@ def iou(a, b):
     alan_a = (a[2] - a[0]) * (a[3] - a[1])
     alan_b = (b[2] - b[0]) * (b[3] - b[1])
     return kesisim / (alan_a + alan_b - kesisim + 1e-9)
+
+
+def olay_yaz(db, zaman, olay, envanter_id, urun, aciklama=None):
+    db.execute("INSERT INTO olaylar (zaman, olay, envanter_id, urun, aciklama) "
+               "VALUES (?, ?, ?, ?, ?)", (zaman, olay, envanter_id, urun, aciklama))
 
 
 def gun_farki(bas, simdi):
@@ -162,6 +183,8 @@ def tarama_isle(db, tespitler, simdi=None):
             durum_bas = en_iyi['durum_baslangic']
             if t.get('tazelik') and t['tazelik'] != en_iyi['tazelik']:
                 durum_bas = zaman          # durum değişti -> sayaç sıfırlanır
+                olay_yaz(db, zaman, 'tazelik', en_iyi['id'], t['sinif'],
+                         f"{en_iyi['tazelik'] or '-'} -> {t['tazelik']}")
             db.execute("""UPDATE envanter SET son_gorulme=?, x1=?, y1=?, x2=?, y2=?,
                           tazelik=?, durum_baslangic=?, gorulmeme_sayisi=0
                           WHERE id=?""",
@@ -169,20 +192,38 @@ def tarama_isle(db, tespitler, simdi=None):
                         durum_bas, en_iyi['id']))
         else:
             # 2b) Yeni ürün girişi
-            db.execute("""INSERT INTO envanter (urun, giris_zamani, son_gorulme,
+            imlec = db.execute("""INSERT INTO envanter (urun, giris_zamani, son_gorulme,
                           x1, y1, x2, y2, tazelik, durum_baslangic)
                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                        (t['sinif'], zaman, zaman, *t['kutu'], t.get('tazelik'),
                         zaman if t.get('tazelik') else None))
+            olay_yaz(db, zaman, 'eklendi', imlec.lastrowid, t['sinif'],
+                     t.get('tazelik'))
 
     # 3) Bu taramada görülmeyenler
     for a in aktifler:
         if a['id'] in eslesen_idler:
             continue
         sayi = a['gorulmeme_sayisi'] + 1
+        cikti = sayi >= KAYIP_TARAMA
         db.execute("UPDATE envanter SET gorulmeme_sayisi=?, aktif=? WHERE id=?",
-                   (sayi, 0 if sayi >= KAYIP_TARAMA else 1, a['id']))
+                   (sayi, 0 if cikti else 1, a['id']))
+        if cikti:
+            olay_yaz(db, zaman, 'cikarildi', a['id'], a['urun'],
+                     f"en son {a['son_gorulme'][:16].replace('T', ' ')} görüldü")
     db.commit()
+
+
+def son_olaylar(db, adet=20, zaman=None):
+    """En yeni olaylar. zaman verilirse sadece o taramanın olayları."""
+    db.row_factory = sqlite3.Row
+    if zaman:
+        if isinstance(zaman, datetime):
+            zaman = zaman.isoformat(timespec='seconds')
+        return db.execute("SELECT * FROM olaylar WHERE zaman = ? ORDER BY id",
+                          (zaman,)).fetchall()
+    return db.execute("SELECT * FROM olaylar ORDER BY id DESC LIMIT ?",
+                      (adet,)).fetchall()
 
 
 # ------------------------------------------------------------------
