@@ -5,7 +5,7 @@ Akıllı Buzdolabı - Web arayüzü
 4. Saklama koşulları önerileri + buzdolabındaki ürünlerle yemek önerileri sayfası.
 
 Aynı klasörde olması gerekenler:
-    best_v7.pt, tazelik_efficientnet_b0.onnx, birlestir_hepsi.py, raf_omru.py
+    best_v7.pt, tazelik_v3_dinov2.onnx, tazelik_elif_efficientnet_b0.onnx, birlestir_hepsi.py, raf_omru.py
     (isteğe bağlı) test_paket/test/images/  -> "Örnek fotoğraflar" için
 
 Kurulum : pip install flask
@@ -18,8 +18,9 @@ from datetime import datetime, timedelta
 import cv2
 from flask import Flask, request, jsonify, Response
 
+import raf_omru
 from birlestir_hepsi import Sistem
-from raf_omru import kalan_gun, TAZELIK
+from raf_omru import kalan_gun, TAZELIK, son_olaylar
 
 KLASOR   = os.path.dirname(os.path.abspath(__file__))
 YUKLEME  = os.path.join(KLASOR, 'yuklenenler')
@@ -38,6 +39,10 @@ TR = {
     'sweet potato': ('Tatlı patates', '🍠'), 'tomato': ('Domates', '🍅'),
 }
 TAZELIK_TR = {'taze': 'Taze', 'orta': 'Orta taze', 'curuk': 'Çürük görünüyor'}
+
+# Takip modu: fotoğraflar aynı dolabın farklı saatleri sayılır, liste silinmez.
+# Bir ürün art arda bu kadar fotoğrafta görünmezse "çıkarıldı" sayılır.
+TAKIP_KAYIP = 2
 ASCII = str.maketrans('çğıöşüÇĞİÖŞÜ', 'cgiosuCGIOSU')
 RENK_BGR = {'taze': (85, 122, 61), 'orta': (73, 185, 233), 'curuk': (45, 65, 200), None: (50, 58, 30)}
 
@@ -216,13 +221,44 @@ YEMEKLER = [
 
 app = Flask(__name__)
 sistem = Sistem(os.path.join(KLASOR, 'buzdolabi.db'))
-sistem.db.execute("DELETE FROM envanter")   # sunucu her açıldığında dolap boş başlasın
-sistem.db.commit()
-zaman_farki = {'gun': 0}          # sunum için "zamanı ileri sar"
+raf_omru.KAYIP_TARAMA = TAKIP_KAYIP
+zaman_farki = {'gun': 0, 'saat': 0}   # sunum için "zamanı ileri sar"
+
+
+def listeyi_sil():
+    """Envanteri ve olay kayıtlarını siler."""
+    sistem.db.execute("DELETE FROM envanter")
+    sistem.db.execute("DELETE FROM olaylar")
+    sistem.db.commit()
+
+
+listeyi_sil()                         # sunucu her açıldığında dolap boş başlasın
 
 
 def simdi():
-    return datetime.now() + timedelta(days=zaman_farki['gun'])
+    return datetime.now() + timedelta(days=zaman_farki['gun'], hours=zaman_farki['saat'])
+
+
+OLAY_TR = {'eklendi': 'eklendi', 'cikarildi': 'çıkarıldı', 'tazelik': 'tazeliği değişti'}
+
+
+def hareketler_json(adet=15):
+    """Son hareketler: en yeni olay en üstte."""
+    liste = []
+    for o in son_olaylar(sistem.db, adet):
+        ad, emoji = TR.get(o['urun'], (o['urun'], '🥫'))
+        aciklama = o['aciklama'] or ''
+        if o['olay'] == 'tazelik':
+            onceki, sonraki = (aciklama.split(' -> ') + [''])[:2]
+            aciklama = f"{TAZELIK_TR.get(onceki, onceki)} → {TAZELIK_TR.get(sonraki, sonraki)}"
+        elif o['olay'] == 'eklendi':
+            aciklama = TAZELIK_TR.get(aciklama, '')
+        elif o['olay'] == 'cikarildi':
+            aciklama = ''
+        liste.append({'olay': o['olay'], 'metin': f"{ad} {OLAY_TR[o['olay']]}", 'emoji': emoji,
+                      'aciklama': aciklama,
+                      'saat': datetime.fromisoformat(o['zaman']).strftime('%d.%m %H:%M')})
+    return liste
 
 
 def isaretli_gorsel(foto, tespitler):
@@ -263,7 +299,8 @@ def envanter_json():
             'sinif': s['urun'],
         })
     urunler.sort(key=lambda u: u['kalan'])
-    return {'simdi': an.strftime('%d.%m.%Y %H:%M'), 'gun_farki': zaman_farki['gun'], 'urunler': urunler}
+    return {'simdi': an.strftime('%d.%m.%Y %H:%M'), 'gun_farki': zaman_farki['gun'],
+            'saat_farki': zaman_farki['saat'], 'urunler': urunler, 'hareketler': hareketler_json()}
 
 
 @app.get('/')
@@ -273,8 +310,8 @@ def anasayfa():
 
 @app.get('/api/durum')
 def durum():
-    sistem.db.execute("DELETE FROM envanter")   # sayfa her açıldığında/yenilendiğinde dolap boş başlasın
-    sistem.db.commit()
+    listeyi_sil()                     # sayfa her açıldığında/yenilendiğinde dolap boş başlasın
+    zaman_farki['gun'] = zaman_farki['saat'] = 0
     ornekler = sorted(os.path.basename(p) for p in glob.glob(os.path.join(ORNEKLER, 'DSC_57*.jpg')))[:6]
     return jsonify({**envanter_json(), 'ornekler': ornekler})
 
@@ -295,10 +332,18 @@ def tara():
     if cv2.imread(yol) is None:
         return jsonify({'hata': 'Bu dosya okunamadı. JPG veya PNG bir fotoğraf seçin.'}), 400
 
-    # Yeni fotoğraf = yeni dolap: önceki taramalardan kalan ürünleri otomatik sil
-    sistem.db.execute("DELETE FROM envanter")
-    sistem.db.commit()
-    print('[tara] Önceki liste temizlendi, yeni fotoğraf taranıyor:', os.path.basename(yol))
+    takip = request.form.get('takip') == '1'
+    if takip:
+        # Takip modu: liste silinmez, her yeni fotoğraf bir saat sonra çekilmiş sayılır
+        dolu = sistem.db.execute("SELECT COUNT(*) FROM envanter").fetchone()[0]
+        if dolu:
+            zaman_farki['saat'] += 1
+        print('[tara] Takip modu, liste korunuyor:', os.path.basename(yol))
+    else:
+        # Yeni fotoğraf = yeni dolap: önceki taramalardan kalan ürünleri otomatik sil
+        listeyi_sil()
+        zaman_farki['saat'] = 0
+        print('[tara] Önceki liste temizlendi, yeni fotoğraf taranıyor:', os.path.basename(yol))
 
     tespitler = sistem.tara(yol, simdi())
     ozet =[{'ad': TR.get(t['sinif'], (t['sinif'], ''))[0], 'emoji': TR.get(t['sinif'], ('', '🥫'))[1],
@@ -311,7 +356,7 @@ def tara():
 def zaman():
     istek = request.get_json(force=True)
     if istek.get('sifirla'):
-        zaman_farki['gun'] = 0
+        zaman_farki['gun'] = zaman_farki['saat'] = 0
     else:
         zaman_farki['gun'] += int(istek.get('gun', 0))
     return jsonify(envanter_json())
@@ -319,9 +364,8 @@ def zaman():
 
 @app.post('/api/bosalt')
 def bosalt():
-    sistem.db.execute("DELETE FROM envanter")
-    sistem.db.commit()
-    zaman_farki['gun'] = 0
+    listeyi_sil()
+    zaman_farki['gun'] = zaman_farki['saat'] = 0
     return jsonify(envanter_json())
 
 
@@ -504,6 +548,24 @@ SAYFA = r"""<!DOCTYPE html>
   .bos .buyuk{font-size:3rem;margin-bottom:8px}
   .not{margin:20px 0 0;font-size:.85rem;color:var(--soluk)}
 
+  /* Takip modu ve son hareketler */
+  .takip{display:flex;gap:10px;align-items:flex-start;margin-top:16px;padding:12px 14px;background:#fff;
+         border:1px solid var(--cam);border-radius:12px;cursor:pointer}
+  .takip input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--murekkep);flex:none}
+  .takip b{font-weight:600}
+  .takip small{display:block;color:var(--soluk);font-size:.85rem}
+  .hareketler{margin-top:20px}
+  .hareketler h3{font-family:var(--govde);font-weight:600;font-size:1rem;margin:0 0 8px}
+  .hareketler ol{list-style:none;margin:0;padding:0;border:1px solid var(--cam);border-radius:12px;background:#fff;overflow:hidden}
+  .hareketler li{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid #E6EEEA}
+  .hareketler li:first-child{border-top:0}
+  .hareketler .simge{font-size:1.3rem}
+  .hareketler .metin small{display:block;color:var(--soluk);font-size:.8rem}
+  .hareketler .zaman{font-size:.85rem;color:var(--soluk);white-space:nowrap}
+  .hareketler li.eklendi .metin b{color:var(--feslegen)}
+  .hareketler li.cikarildi .metin b{color:var(--domates)}
+  .hareketler li.tazelik .metin b{color:#9A6B0E}
+
   /* Saklama ve yemek sayfası */
   main.oneri{grid-template-columns:minmax(300px,1fr) minmax(300px,1fr);align-items:start}
   @media (max-width:900px){main.oneri{grid-template-columns:1fr}}
@@ -578,6 +640,13 @@ SAYFA = r"""<!DOCTYPE html>
       <input type="file" id="dosya" accept="image/*">
     </label>
 
+    <label class="takip">
+      <input type="checkbox" id="takip">
+      <span><b>Takip modu</b>
+        <small>Fotoğraflar aynı dolabın farklı saatlerde çekilmiş halleri sayılır. Liste silinmez, her yeni fotoğraf
+          bir saat sonrası gibi işlenir ve neyin eklenip çıkarıldığı "Son hareketler"de görünür.</small></span>
+    </label>
+
     <div class="ornekler" id="ornekler" hidden>
       <p>Ya da örnek bir buzdolabı fotoğrafı dene:</p>
       <div class="kucukler" id="kucukler"></div>
@@ -593,6 +662,7 @@ SAYFA = r"""<!DOCTYPE html>
       <span class="sayac" id="sayac"></span>
     </div>
     <div id="raflar"></div>
+    <div class="hareketler" id="hareketler" hidden aria-live="polite"></div>
     <p class="not">Kalan günler, ürünün buzdolabına girdiği andan itibaren yaklaşık saklama sürelerine göre hesaplanır.
       Tazelik tahmini deneme aşamasındadır, buzdolabı ışığında yanılabilir.
       <button class="dugme sessiz" id="bosalt">Listeyi temizle</button></p>
@@ -648,8 +718,12 @@ function etiket(u){
 
 function ciz(veri){
   $('#tarih').textContent = veri.simdi;
-  $('#fark').textContent = veri.gun_farki ? '(+' + veri.gun_farki + ' gün)' : '';
-  $('#bugun').hidden = !veri.gun_farki;
+  const farklar = [];
+  if (veri.gun_farki) farklar.push(veri.gun_farki + ' gün');
+  if (veri.saat_farki) farklar.push(veri.saat_farki + ' saat');
+  $('#fark').textContent = farklar.length ? '(+' + farklar.join(' ') + ')' : '';
+  $('#bugun').hidden = !farklar.length;
+  hareketCiz(veri.hareketler || []);
   const u = veri.urunler;
   $('#sayac').textContent = u.length ? u.length + ' ürün' : '';
   if (!u.length){
@@ -674,6 +748,19 @@ function ciz(veri){
   oncekiIdler = new Set(u.map(x => x.id));
 }
 
+function hareketCiz(liste){
+  const kutu = $('#hareketler');
+  kutu.hidden = !$('#takip').checked || !liste.length;
+  if (kutu.hidden) return;
+  const simge = {eklendi:'＋', cikarildi:'−', tazelik:'↻'};
+  kutu.innerHTML = '<h3>Son hareketler</h3><ol>' + liste.map(h => `
+    <li class="${h.olay}">
+      <span class="simge" aria-hidden="true">${h.emoji}</span>
+      <span class="metin"><b>${simge[h.olay]}</b> ${h.metin}${h.aciklama ? `<small>${h.aciklama}</small>` : ''}</span>
+      <span class="zaman">${h.saat}</span>
+    </li>`).join('') + '</ol>';
+}
+
 async function istek(url, secenek){
   const yanit = await fetch(url, secenek);
   const veri = await yanit.json();
@@ -686,6 +773,7 @@ async function tara(formVeri){
   $('#durum').textContent = 'Taranıyor… Modeller birkaç saniye içinde sonuç verecek.';
   document.querySelectorAll('button').forEach(b => b.disabled = true);
   try {
+    formVeri.append('takip', $('#takip').checked ? '1' : '0');
     const v = await istek('/api/tara', {method:'POST', body:formVeri});
     const tz = v.tespitler.filter(t => t.tazelik).length;
     $('#durum').textContent = v.tespitler.length
@@ -722,6 +810,10 @@ $('#ileri').addEventListener('click', async () => {
 $('#bugun').addEventListener('click', async () => {
   ciz(await istek('/api/zaman', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({sifirla:true})}));
   if (!$('#sayfa-oneri').hidden) oneriYukle();
+});
+$('#takip').addEventListener('change', async () => {
+  ciz(await istek('/api/bosalt', {method:'POST'}));   // mod değişince temiz başla
+  $('#sonuc').innerHTML = ''; $('#durum').textContent = '';
 });
 $('#bosalt').addEventListener('click', async () => {
   if (!confirm('Buzdolabı listesi tamamen silinsin mi?')) return;
